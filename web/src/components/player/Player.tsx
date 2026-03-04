@@ -1,5 +1,4 @@
 ﻿import React, { useEffect, useRef, useState } from 'react'
-import PlayPauseComponent from "./components/PlayPauseComponent";
 import VideoLayerSelectorComponent from "./components/VideoLayerSelectorComponent";
 import AudioLayerSelectorComponent from "./components/AudioLayerSelectorComponent";
 import CurrentViewersComponent from "./components/CurrentViewersComponent";
@@ -43,6 +42,8 @@ const Player = (props: PlayerProps) => {
 
 	const clickDelay = 250;
 	const videoRef = useRef<HTMLVideoElement>(null);
+	const containerRef = useRef<HTMLDivElement>(null);
+	const [isFullscreen, setIsFullscreen] = useState(false);
 	const layerEndpointRef = useRef<string>('');
 	const videoOverlayVisibleTimeoutRef = useRef<number | undefined>(undefined);
 	const lastClickTimeRef = useRef(0);
@@ -77,26 +78,25 @@ const Player = (props: PlayerProps) => {
 		onError: () => setStreamState("Error"),
 	}
 
-	const handleEnterFullscreen = () => {
-		const videoElement = videoRef.current as FullscreenElement | null;
-		if (!videoElement) {
-			return;
-		}
+	const toggleFullscreen = () => {
+		const el = containerRef.current as FullscreenElement | null;
+		if (!el) return;
 
 		try {
-			if (videoElement.requestFullscreen) {
-				void videoElement.requestFullscreen().catch((err) => {
-					console.error("VideoPlayer_RequestFullscreen", err);
-				});
-			} else if (videoElement.webkitRequestFullscreen) {
-				void videoElement.webkitRequestFullscreen();
-			} else if (videoElement.msRequestFullscreen) {
-				void videoElement.msRequestFullscreen();
-			} else if (videoElement.webkitEnterFullscreen) {
-				videoElement.webkitEnterFullscreen();
+			if (document.fullscreenElement) {
+				void document.exitFullscreen().catch((err) => console.error("VideoPlayer_ExitFullscreen", err));
+				return;
+			}
+
+			if (el.requestFullscreen) {
+				void el.requestFullscreen().catch((err) => console.error("VideoPlayer_RequestFullscreen", err));
+			} else if (el.webkitRequestFullscreen) {
+				void el.webkitRequestFullscreen();
+			} else if (el.msRequestFullscreen) {
+				void el.msRequestFullscreen();
 			}
 		} catch (err) {
-			console.error("VideoPlayer_RequestFullscreen", err)
+			console.error("VideoPlayer_ToggleFullscreen", err);
 		}
 	};
 
@@ -129,7 +129,7 @@ const Player = (props: PlayerProps) => {
 	const handleVideoPlayerDoubleClick = () => {
 		clearTimeout(clickTimeoutRef.current);
 		lastClickTimeRef.current = 0;
-		handleEnterFullscreen();
+		toggleFullscreen();
 	};
 
 	useEffect(() => {
@@ -140,6 +140,9 @@ const Player = (props: PlayerProps) => {
 		player?.addEventListener('mousemove', () => handleOverlayTimer(true))
 		player?.addEventListener('mouseenter', () => handleOverlayTimer(true))
 		player?.addEventListener('mouseleave', () => handleOverlayTimer(false))
+
+		const onFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+		document.addEventListener('fullscreenchange', onFullscreenChange)
 
 		peerConnectionConfig.onStreamRestart = () => {
 			setResetCounter((prev) => prev + 1)
@@ -201,12 +204,10 @@ const Player = (props: PlayerProps) => {
 
 					{/*Buttons */}
 					{videoRef.current !== null && (
-						<div className="absolute bottom-0 h-8 w-full flex place-items-end z-30">
+						<div className={`absolute bottom-0 left-0 right-0 w-full z-30 transition-opacity duration-300 ${streamState !== 'Playing' || videoOverlayVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
 							<div
 								onClick={(e) => e.stopPropagation()}
 								className="bg-blue-950 w-full flex flex-row gap-2 h-1/14 p-1 max-h-8 min-h-8 rounded-md">
-
-								<PlayPauseComponent videoRef={videoRef} />
 
 								<VolumeComponent
 									isMuted={videoRef.current?.muted ?? false}
@@ -223,7 +224,7 @@ const Player = (props: PlayerProps) => {
 									<AudioLayerSelectorComponent layers={audioLayers} layerEndpoint={layerEndpointRef.current} hasPacketLoss={false} currentLayer={currentLayersStatus?.videoLayerCurrent ?? ""} />
 								)}
 								<Square2StackIcon onClick={() => videoRef.current?.requestPictureInPicture()} />
-								<ArrowsPointingOutIcon onClick={handleEnterFullscreen} />
+								<ArrowsPointingOutIcon onClick={toggleFullscreen} />
 							</div>
 						</div>)
 					}
